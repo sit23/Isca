@@ -258,6 +258,7 @@ module dry_convection_mod
          tp                    ! parcel lifting temperature
 
     real :: zdpkpk             ! pressure spacing
+    real :: p_half_lower       ! p_half(k), substituted at the model top
 
     cape(:,:) = 0.0; cin(:,:) = 0.0
     lzb(:,:) = btm; lcl(:,:) = btm
@@ -276,11 +277,26 @@ module dry_convection_mod
 
           ! find LCL
           do k = btm(i,j)-1, 1, -1
+             ! p_half(i,j,1) is exactly 0 (the model-top interface, by
+             ! construction of the vertical coordinate), so log(p_half(k+1)/
+             ! p_half(k)) is undefined at k==1. Substitute the (always
+             ! nonzero) full-level pressure there instead -- this only
+             ! changes the log-pressure weight used for the topmost half
+             ! layer, and only when the CAPE/CIN accumulation actually
+             ! reaches the model top, which normal (shallower or more
+             ! buoyant) profiles never do because they set LZB and stop
+             ! first. Without this, a column that stays convectively
+             ! stable all the way to the top (e.g. giant_planet's cold,
+             ! deep, initially-isothermal profile) accumulates cin = +Inf,
+             ! which then propagates into the dynamics.
+             p_half_lower = p_half(i,j,k)
+             if (k == 1) p_half_lower = p_full(i,j,k)
+
              if(tp(i,j,k) > tg(i,j,k)) then ! unstable parcel
                 if(lzb(i,j) == btm(i,j)) then ! not above a lower cloud
                    ! calculate CAPE
                    cape(i,j) = cape(i,j) +                                    &
-                        rdgas*(tp(i,j,k)-tg(i,j,k))*log(p_half(i,j,k+1)/p_half(i,j,k))
+                        rdgas*(tp(i,j,k)-tg(i,j,k))*log(p_half(i,j,k+1)/p_half_lower)
 
                    ! set LCL if parcel is stable at next lower level
                    if(tp(i,j,k+1) < tg(i,j,k+1)) lcl(i,j) = k
@@ -298,7 +314,7 @@ module dry_convection_mod
                    if(lcl(i,j) == btm(i,j)) then
                       ! calculate CIN (only if below LCL)
                       cin(i,j) = cin(i,j) -                                   &
-                           rdgas*(tp(i,j,k)-tg(i,j,k))*log(p_half(i,j,k+1)/p_half(i,j,k))
+                           rdgas*(tp(i,j,k)-tg(i,j,k))*log(p_half(i,j,k+1)/p_half_lower)
                    end if
 
                 else ! set parcel temp to ambient
