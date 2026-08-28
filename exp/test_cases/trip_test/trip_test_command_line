@@ -37,4 +37,10 @@ else:
 
 print('checking the following test experiments... ', exps_to_check)
 
-run_all_tests(args.base_commit, args.later_commit, exps_to_check, repo_to_use=args.repo, num_cores_to_use=args.num_cores)
+all_passed = run_all_tests(args.base_commit, args.later_commit, exps_to_check, repo_to_use=args.repo, num_cores_to_use=args.num_cores)
+
+# Without this, the process always exits 0 regardless of whether any test
+# case failed -- only an uncaught exception (e.g. a codebase that can't be
+# built at all) would ever produce a nonzero exit. That makes trip_test
+# silently unusable as a CI gate: a real regression would show green.
+sys.exit(0 if all_passed else 1)
