@@ -105,6 +105,13 @@ exp.namelist = namelist = Namelist({
         'evaporation':True,    
         'albedo_value': 0.25,  #Ocean albedo value
         'do_sc_sst': True,  # Use precribed SSTs
+        'do_read_sst': True,  # required alongside do_sc_sst: mixed_layer.F90 only calls
+                               # interpolator_init for the SST field when do_read_sst is set,
+                               # but the seasonally-varying-SST read path is gated on do_sc_sst --
+                               # without this, that read crashes with "You must call
+                               # interpolator_init before calling interpolator". Same pairing
+                               # already used by realistic_continents_fixed_sst_test_case.py and
+                               # the socrates_aquaplanet_amip_* test cases.
         'sst_file': 'sn_1.000_sst', # SSTs to use            
     },
 
