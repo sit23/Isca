@@ -149,7 +149,7 @@ logical                             :: overwrite_net_sw_flux_with_huygens_data=.
 type(interpolate_type),save         :: huygens_sw_interp           ! use external file for huygens sw data
 character(len=256)                  :: huygens_sw_file='frac_sw_huygens'       !  file name of huygens sw file to read
 character(len=256)                  :: huygens_sw_variable_name='frac_sw'       !  file name of huygens sw file to read
-real, dimension(61) :: huygens_sw_profile_values
+real, dimension(61) :: huygens_sw_profile_values = 0.0
 
 namelist/two_stream_gray_rad_nml/ solar_constant, del_sol, &
            ir_tau_eq, ir_tau_pole, odp, atm_abs, sw_diff, &
