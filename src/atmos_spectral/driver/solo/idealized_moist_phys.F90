@@ -676,6 +676,14 @@ elseif(gp_surface) then
 
   call error_mesg('idealized_moist_phys','Note that if grey radiation scheme != Schneider is used, model will seg-fault b/c gp_surface does not define a t_surf, which is required by most grey schemes.', NOTE)
 
+  ! t_surf was never assigned an initial value here, so it read as whatever
+  ! was in freshly-allocated memory -- 0.0 (0 Kelvin) under gfortran, which
+  ! blows up the model within its first timestep. Give it the same
+  ! atmosphere-derived initial guess the mixed_layer_bc branch above uses
+  ! (omitting mixed_layer_bc's "+1.0" moisture-convection nudge, which is
+  ! not meaningful for a dry giant-planet setup).
+  t_surf = t_surf_init
+
 endif
 
 if(turb) then
