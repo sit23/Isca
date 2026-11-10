@@ -149,6 +149,11 @@ exp.namelist = Namelist({
     'spectral_init_cond_nml': {'topog_file_name': 'era_land_t42_filtered.nc', 'topography_option': 'input'},
 })
 
+# SIS_PARAMS='ICE_DELTA_EDD_R_SNOW=-1.5,...' overrides SIS2 parameters (sea-ice sensitivity tests)
+for item in filter(None, os.environ.get('SIS_PARAMS', '').split(',')):
+    key, value = item.split('=', 1)
+    ocean.sis_input = dict(ocean.sis_input, **{key.strip(): ast.literal_eval(value.strip())})
+
 for item in filter(None, os.environ.get('TUNE', '').split(',')):
     key, value = item.split('=', 1)
     nml, name = key.split(':')
