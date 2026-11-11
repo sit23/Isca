@@ -149,6 +149,11 @@ exp.namelist = Namelist({
     'spectral_init_cond_nml': {'topog_file_name': 'era_land_t42_filtered.nc', 'topography_option': 'input'},
 })
 
+# MOM_PARAMS='MSTAR=0.6,...' overrides MOM6 parameters (ocean mixing sensitivity tests)
+for item in filter(None, os.environ.get('MOM_PARAMS', '').split(',')):
+    key, value = item.split('=', 1)
+    ocean.mom_input[key.strip()] = ast.literal_eval(value.strip())
+
 # SIS_PARAMS='ICE_DELTA_EDD_R_SNOW=-1.5,...' overrides SIS2 parameters (sea-ice sensitivity tests)
 for item in filter(None, os.environ.get('SIS_PARAMS', '').split(',')):
     key, value = item.split('=', 1)
