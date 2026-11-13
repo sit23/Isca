@@ -17,6 +17,8 @@ exp.diag_table = cpl.diag
 exp.inputfiles = [cpl.land_file, os.path.join(cpl.GFDL_BASE, 'input/rrtm_input_files/ozone_1990.nc'),
                   os.path.join(cpl.sc_dir, 'input/sst_clim_amip.nc'),
                   os.path.join(cpl.sc_dir, 'input/siconc_clim_amip.nc')]
+if cpl.LAND_ICE == 'era5':   # ice-sheet albedo input read by mixed_layer_nml land_ice_file_name
+    exp.inputfiles.append(os.path.join(cpl.GFDL_BASE, 'input/land_ice/era5_land_ice_t42.nc'))
 exp.namelist = cpl.exp.namelist.copy()
 exp.namelist['idealized_moist_phys_nml']['surface_tiles'] = False
 exp.namelist['mixed_layer_nml'].update({
