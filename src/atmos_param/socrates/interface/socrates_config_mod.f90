@@ -43,6 +43,10 @@ LOGICAL :: l_planet_grey_surface = .TRUE.
   logical :: do_scm_ozone=.false. ! read single column ozone from namelist? note: ONLY when using SCM
   real(r_def), dimension(100) :: scm_ozone = -1 ! input array for single column ozone. max number of levels = 100 
 
+  logical :: do_cloud_phase_split = .False. ! SimCloud only: if True, split cloud fraction and condensate into liquid and
+                                            ! ice with SimCloud's liquid-fraction ramp (cloud_simple_nml T_min/T_max), and
+                                            ! pass the ice part to Socrates as ice (i_st_ice, Baran T-IWC optics in ga3/ga7).
+                                            ! If False (default) all cloud is passed as liquid, as before.
   logical :: use_pressure_interp_for_half_levels = .False. !By default (.False.) does linear interpolation in height for half-level temperatures. True does linear interp using pressure. 
 
   ! Incoming radiation options for namelist
@@ -134,6 +138,7 @@ LOGICAL :: l_planet_grey_surface = .TRUE.
                              inc_h2o, inc_co2, inc_co, inc_o3, inc_n2o, inc_n2, inc_ch4, inc_o2, &
                              inc_so2, inc_cfc11, inc_cfc12, inc_cfc113, inc_hcfc22, inc_hfc134a, &
                              use_pressure_interp_for_half_levels,  &
-                             frierson_solar_rad, del_sol, del_sw, do_scm_ozone, scm_ozone
+                             frierson_solar_rad, del_sol, del_sw, do_scm_ozone, scm_ozone, &
+                             do_cloud_phase_split
 
 end module socrates_config_mod

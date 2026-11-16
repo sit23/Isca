@@ -43,6 +43,9 @@ use def_atm,      only: StrAtm,   deallocate_atm
 use def_bound,    only: StrBound, deallocate_bound
 use def_cld,      only: StrCld,   deallocate_cld, deallocate_cld_prsc
 use def_aer,      only: StrAer,   deallocate_aer, deallocate_aer_prsc
+use socrates_config_mod, only: do_cloud_phase_split
+use cloud_simple_mod,    only: T_min, T_max, reff_liq, reff_ice
+use constants_mod,       only: TFREEZE
 use def_out,      only: StrOut,   deallocate_out
 
 use set_control_mod,   only: set_control
@@ -169,6 +172,7 @@ integer(i_def) :: l, i
 logical :: used
 
 real(r_def) :: zeros_cld(n_profile, n_layer), ten_microns_cld(n_profile, n_layer)
+real(r_def) :: f_liq(n_profile, n_layer), liq_dim_cld(n_profile, n_layer), ice_dim_cld(n_profile, n_layer)
 
 
 call set_control(control)
@@ -187,13 +191,29 @@ call set_bound(control, dimen, spectrum, bound, n_profile,                     &
 
 zeros_cld = 0.
 ten_microns_cld = 1.
-call set_cld(cld, control, dimen, spectrum, n_profile, n_layer, &
+if (do_cloud_phase_split) then
+  ! SimCloud liquid fraction: linear in T between TFREEZE+T_min (all ice) and TFREEZE+T_max (all liquid),
+  ! as calc_liq_frac in cloud_simple.F90. Cloud area and condensate are split with the same fraction,
+  ! so the in-cloud condensate is the same for both phases and the total cloud fraction is unchanged.
+  f_liq = min(1.0_r_def, max(0.0_r_def, (t_layer - TFREEZE - T_min) / (T_max - T_min)))
+  liq_dim_cld = reff_liq * 1.0e-6_r_def   ! m; droplets keep the liquid radius
+  ice_dim_cld = reff_ice * 1.0e-6_r_def   ! m; unused by Baran (T, IWC) ice optics, clipped by Socrates
+  call set_cld(cld, control, dimen, spectrum, n_profile, n_layer, &
+            liq_frac      = cld_frac * f_liq,             &
+            ice_frac      = cld_frac * (1.0_r_def - f_liq), &
+            liq_mmr       = mmr_cl_rad * f_liq,           &
+            ice_mmr       = mmr_cl_rad * (1.0_r_def - f_liq), &
+            liq_dim       = liq_dim_cld,                  &
+            ice_dim       = ice_dim_cld )
+else
+  call set_cld(cld, control, dimen, spectrum, n_profile, n_layer, &
             liq_frac      = cld_frac,     &
             ice_frac      = zeros_cld,     &
             liq_mmr       = mmr_cl_rad,      &
             ice_mmr       = zeros_cld,      &
             liq_dim       = reff_rad,      &
             ice_dim       = zeros_cld )
+end if
 
 call set_aer(control, dimen, spectrum, aer, n_profile)
 
