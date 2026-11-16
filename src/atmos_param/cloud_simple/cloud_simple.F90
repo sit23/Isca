@@ -32,6 +32,9 @@ module cloud_simple_mod
   ! Parameters to control the liquid cloud fraction
   real :: T_max = -5    ! Units in Celcius
   real :: T_min = -40   ! Units in Celcius
+  character(len=16) :: liq_frac_method = 'linear' ! 'linear': ramp between T_min and T_max (Liu et al. 2021, default)
+                                                  ! 'hu2010': CALIPSO sigmoid of Hu et al. (2010, JGR, Eq. 2), fraction
+                                                  !   of supercooled-liquid cloud vs mid-layer temperature (50 % at -27 C)
 
   ! For effective cloud droplet radius
   real :: reff_liq = 14.0   ! micron
@@ -44,7 +47,7 @@ module cloud_simple_mod
   integer :: id_cf, id_reff_rad, id_frac_liq, id_qcl_rad, id_rh_in_cf
 
   namelist /cloud_simple_nml/ &
-            T_min, T_max, reff_liq, reff_ice, &
+            T_min, T_max, reff_liq, reff_ice, liq_frac_method, &
             qcl_val, do_qcl_with_temp, &
             do_add_stratocumulus, do_cloud_cover_diags
 
@@ -136,20 +139,36 @@ module cloud_simple_mod
   end subroutine cloud_simple
 
   subroutine calc_liq_frac(temp, frac_liq)
-    ! All liquid if above T_max and all ice below T_min,
-    ! linearly interpolate between T_min and T_max
     real, intent(in),  dimension(:,:,:) :: temp
     real, intent(out), dimension(:,:,:) :: frac_liq
-
-    where (temp > TFREEZE + T_max)
-        frac_liq = 1.0
-    elsewhere (temp < TFREEZE + T_min)
-        frac_liq = 0.0
-    elsewhere
-        frac_liq = (temp - TFREEZE - T_min) / (T_max - T_min)
-    end where
-
+    frac_liq = liquid_fraction(temp)
   end subroutine calc_liq_frac
+
+  elemental function liquid_fraction(temp) result(f)
+    ! Liquid fraction of cloud as a function of temperature (K). Also used by the Socrates interface
+    ! (socrates_rad_nml do_cloud_phase_split) so that the radiation sees the same phase partition.
+    real, intent(in) :: temp
+    real :: f, tc, p
+    tc = temp - TFREEZE
+    if (trim(liq_frac_method) == 'hu2010') then
+      if (tc >= 0.0) then
+        f = 1.0
+      else if (tc <= -40.0) then
+        f = 0.0
+      else
+        p = 5.3608 + 0.4025*tc + 0.08387*tc**2 + 0.007182*tc**3 + 2.39e-4*tc**4 + 2.87e-6*tc**5
+        f = 1.0 / (1.0 + exp(-p))
+      end if
+    else   ! same operations as the original calc_liq_frac (bit-identical default)
+      if (temp > TFREEZE + T_max) then
+        f = 1.0
+      else if (temp < TFREEZE + T_min) then
+        f = 0.0
+      else
+        f = (temp - TFREEZE - T_min) / (T_max - T_min)
+      end if
+    end if
+  end function liquid_fraction
 
   subroutine calc_reff(frac_liq, reff_rad)
     real, intent(in),  dimension(:,:,:) :: frac_liq

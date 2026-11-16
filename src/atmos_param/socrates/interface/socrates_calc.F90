@@ -44,8 +44,7 @@ use def_bound,    only: StrBound, deallocate_bound
 use def_cld,      only: StrCld,   deallocate_cld, deallocate_cld_prsc
 use def_aer,      only: StrAer,   deallocate_aer, deallocate_aer_prsc
 use socrates_config_mod, only: do_cloud_phase_split
-use cloud_simple_mod,    only: T_min, T_max, reff_liq, reff_ice
-use constants_mod,       only: TFREEZE
+use cloud_simple_mod,    only: liquid_fraction, reff_liq, reff_ice
 use def_out,      only: StrOut,   deallocate_out
 
 use set_control_mod,   only: set_control
@@ -192,10 +191,10 @@ call set_bound(control, dimen, spectrum, bound, n_profile,                     &
 zeros_cld = 0.
 ten_microns_cld = 1.
 if (do_cloud_phase_split) then
-  ! SimCloud liquid fraction: linear in T between TFREEZE+T_min (all ice) and TFREEZE+T_max (all liquid),
-  ! as calc_liq_frac in cloud_simple.F90. Cloud area and condensate are split with the same fraction,
+  ! SimCloud liquid fraction (cloud_simple_nml liq_frac_method: linear T_min..T_max ramp, or Hu et al. 2010),
+  ! the same function SimCloud uses. Cloud area and condensate are split with the same fraction,
   ! so the in-cloud condensate is the same for both phases and the total cloud fraction is unchanged.
-  f_liq = min(1.0_r_def, max(0.0_r_def, (t_layer - TFREEZE - T_min) / (T_max - T_min)))
+  f_liq = liquid_fraction(t_layer)
   liq_dim_cld = reff_liq * 1.0e-6_r_def   ! m; droplets keep the liquid radius
   ice_dim_cld = reff_ice * 1.0e-6_r_def   ! m; unused by Baran (T, IWC) ice optics, clipped by Socrates
   call set_cld(cld, control, dimen, spectrum, n_profile, n_layer, &
