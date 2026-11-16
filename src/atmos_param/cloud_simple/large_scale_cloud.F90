@@ -40,6 +40,8 @@ module large_scale_cloud_mod
   ! Parameters for the freeze-dry problem in polar region
   real :: qv_polar_val    = 0.003  ! kg/kg
   real :: freezedry_power = 2.5
+  real :: freezedry_sigma_min = 0.0 ! apply freeze-dry only where p/ps > freezedry_sigma_min (e.g. 0.7 restricts it to
+                                    ! the lower troposphere as in Vavrus & Waliser 2008); 0 = whole column (Liu et al. 2021)
 
   ! Parameters to control linear coefficient profile
   real :: linear_a_surf = 42
@@ -65,7 +67,7 @@ module large_scale_cloud_mod
             linear_a_surf, linear_a_top, linear_power, &
             slingo_rhc_low, slingo_rhc_mid, slingo_rhc_high, &
             do_adjust_cld_by_omega, omega_adj_threshold, adj_pres_threshold, &
-            do_freezedry, qv_polar_val, freezedry_power
+            do_freezedry, qv_polar_val, freezedry_power, freezedry_sigma_min
 
   contains
 
@@ -227,7 +229,9 @@ module large_scale_cloud_mod
   
     do k=1,size(p_full,3)
         qv_k = (p_full(:,:,k) / psg)**freezedry_power * qv_polar_val
-        cf(:,:,k) = cf(:,:,k) * MAX(0.15, MIN(1.0, q_hum(:,:,k) / qv_k))
+        where (p_full(:,:,k) / psg > freezedry_sigma_min)
+          cf(:,:,k) = cf(:,:,k) * MAX(0.15, MIN(1.0, q_hum(:,:,k) / qv_k))
+        end where
     end do
 
   end subroutine freezedry_adjustment
