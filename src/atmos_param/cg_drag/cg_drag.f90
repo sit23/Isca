@@ -138,6 +138,7 @@ real        :: weightminus1=0.
 real        :: weighttop=1.
 
 real        :: kelvin_kludge=1.
+logical     :: source_lat_fix=.true.  ! compare latitude in degrees in the source_amp profile (see cg_drag_init)
 
 logical     :: calculate_ked=.false.
                                   ! calculate ked diagnostic ?
@@ -172,7 +173,7 @@ namelist / cg_drag_nml /         &
                           i_coords_gl, j_coords_gl,   &
                           lat_coords_gl, lon_coords_gl, &
                           phi0n,phi0s,dphin,dphis, Bw, Bn, cw, cwtropics, cn, flag, &
-			  weightminus2, weightminus1, weighttop,kelvin_kludge
+			  weightminus2, weightminus1, weighttop,kelvin_kludge, source_lat_fix
 
 
 !--------------------------------------------------------------------
@@ -315,6 +316,7 @@ integer,                 intent(in)      :: is, ie, js, je !RC 5/12/19
       integer                 :: n, i, j, k
       integer                 :: idf, jdf, kmax
       real                    :: pif = 3.14159265358979/180.
+      real                    :: lat_deg, outer_n, outer_s
 !      real                    :: pif = PI/180.
 
 !      real, allocatable       :: lat(:,:)
@@ -412,18 +414,26 @@ integer,                 intent(in)      :: is, ie, js, je !RC 5/12/19
 	  damp_level(i,j) = klevel_of_damp  !cig
 
 !code added by ipw - nov 23, 2016
-       if (lat(i,j) > phi0n) then
-                source_amp(i,j) = Bt_0 + Bt_nh*0.5*(1.+tanh((lat(i,j)/pif-phi0n)/dphin))+ &
-                Bt_sh*0.5*(1.+tanh((lat(i,j)/pif-phi0s)/dphis));
-        elseif (lat(i,j) < phi0s) then
-               source_amp(i,j) = Bt_0 + Bt_nh*0.5*(1.+tanh((lat(i,j)/pif-phi0n)/dphin))+ &
-               Bt_sh*0.5*(1.+tanh((lat(i,j)/pif-phi0s)/dphis));
-        elseif ((lat(i,j) <= dphin) .and. (lat(i,j) >= dphis))  then
+! Fix (ocean worker, Nov 2026): lat is in radians but phi0n, phi0s, dphin, dphis are in degrees, so the
+! original tests (written for degrees) selected the Bt_eq branch at every latitude. Compare in degrees.
+! source_lat_fix=.false. restores the old (buggy) behaviour for reproducing earlier runs.
+! The two ramps now end exactly on the outer-branch value at phi0n / phi0s, so the profile is continuous.
+       lat_deg = lat(i,j)/pif
+       if (.not. source_lat_fix) lat_deg = lat(i,j)
+       outer_n = Bt_0 + Bt_nh*0.5*(1.+tanh((phi0n-phi0n)/dphin)) + Bt_sh*0.5*(1.+tanh((phi0n-phi0s)/dphis))
+       outer_s = Bt_0 + Bt_nh*0.5*(1.+tanh((phi0s-phi0n)/dphin)) + Bt_sh*0.5*(1.+tanh((phi0s-phi0s)/dphis))
+       if (lat_deg > phi0n) then
+                source_amp(i,j) = Bt_0 + Bt_nh*0.5*(1.+tanh((lat_deg-phi0n)/dphin))+ &
+                Bt_sh*0.5*(1.+tanh((lat_deg-phi0s)/dphis));
+        elseif (lat_deg < phi0s) then
+               source_amp(i,j) = Bt_0 + Bt_nh*0.5*(1.+tanh((lat_deg-phi0n)/dphin))+ &
+               Bt_sh*0.5*(1.+tanh((lat_deg-phi0s)/dphis));
+        elseif ((lat_deg <= dphin) .and. (lat_deg >= dphis))  then
 	       source_amp(i,j) = Bt_eq
-	elseif ((lat(i,j) <= phi0n) .and. (lat(i,j) > dphin))  then
-		source_amp(i,j) = Bt_0 + (Bt_eq-Bt_0)/(phi0n-dphin)*(phi0n-lat(i,j))
-	elseif ((lat(i,j) < dphis) .and. (lat(i,j) >= phi0s))  then
-		source_amp(i,j) = Bt_0 + (Bt_eq-Bt_0)/(phi0s-dphis)*(phi0s-lat(i,j))
+	elseif ((lat_deg <= phi0n) .and. (lat_deg > dphin))  then
+		source_amp(i,j) = outer_n + (Bt_eq-outer_n)/(phi0n-dphin)*(phi0n-lat_deg)
+	elseif ((lat_deg < dphis) .and. (lat_deg >= phi0s))  then
+		source_amp(i,j) = outer_s + (Bt_eq-outer_s)/(phi0s-dphis)*(phi0s-lat_deg)
 	endif
 
 ! source_amp(i,j) = Bt_0 +                         &
