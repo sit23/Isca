@@ -43,7 +43,7 @@ use def_atm,      only: StrAtm,   deallocate_atm
 use def_bound,    only: StrBound, deallocate_bound
 use def_cld,      only: StrCld,   deallocate_cld, deallocate_cld_prsc
 use def_aer,      only: StrAer,   deallocate_aer, deallocate_aer_prsc
-use socrates_config_mod, only: do_cloud_phase_split
+use socrates_config_mod, only: do_cloud_phase_split, do_incloud_condensate
 use cloud_simple_mod,    only: liquid_fraction, reff_liq, reff_ice
 use def_out,      only: StrOut,   deallocate_out
 
@@ -171,6 +171,7 @@ integer(i_def) :: l, i
 logical :: used
 
 real(r_def) :: zeros_cld(n_profile, n_layer), ten_microns_cld(n_profile, n_layer)
+real(r_def) :: mmr_pass(n_profile, n_layer)
 real(r_def) :: f_liq(n_profile, n_layer), liq_dim_cld(n_profile, n_layer), ice_dim_cld(n_profile, n_layer)
 
 
@@ -190,6 +191,10 @@ call set_bound(control, dimen, spectrum, bound, n_profile,                     &
 
 zeros_cld = 0.
 ten_microns_cld = 1.
+mmr_pass = mmr_cl_rad
+if (do_incloud_condensate) then
+  where (cld_frac > 1.0e-4_r_def) mmr_pass = mmr_cl_rad / cld_frac
+end if
 if (do_cloud_phase_split) then
   ! SimCloud liquid fraction (cloud_simple_nml liq_frac_method: linear T_min..T_max ramp, or Hu et al. 2010),
   ! the same function SimCloud uses. Cloud area and condensate are split with the same fraction,
@@ -200,15 +205,15 @@ if (do_cloud_phase_split) then
   call set_cld(cld, control, dimen, spectrum, n_profile, n_layer, &
             liq_frac      = cld_frac * f_liq,             &
             ice_frac      = cld_frac * (1.0_r_def - f_liq), &
-            liq_mmr       = mmr_cl_rad * f_liq,           &
-            ice_mmr       = mmr_cl_rad * (1.0_r_def - f_liq), &
+            liq_mmr       = mmr_pass * f_liq,           &
+            ice_mmr       = mmr_pass * (1.0_r_def - f_liq), &
             liq_dim       = liq_dim_cld,                  &
             ice_dim       = ice_dim_cld )
 else
   call set_cld(cld, control, dimen, spectrum, n_profile, n_layer, &
             liq_frac      = cld_frac,     &
             ice_frac      = zeros_cld,     &
-            liq_mmr       = mmr_cl_rad,      &
+            liq_mmr       = mmr_pass,      &
             ice_mmr       = zeros_cld,      &
             liq_dim       = reff_rad,      &
             ice_dim       = zeros_cld )

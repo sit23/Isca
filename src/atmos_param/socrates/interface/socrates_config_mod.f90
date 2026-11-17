@@ -47,6 +47,10 @@ LOGICAL :: l_planet_grey_surface = .TRUE.
                                             ! ice with SimCloud's liquid-fraction ramp (cloud_simple_nml T_min/T_max), and
                                             ! pass the ice part to Socrates as ice (i_st_ice, Baran T-IWC optics in ga3/ga7).
                                             ! If False (default) all cloud is passed as liquid, as before.
+  logical :: do_incloud_condensate = .False. ! SimCloud only: if True, divide the grid-mean cloud water (qcl_rad = cf x in-cloud)
+                                             ! by cloud fraction before passing it to Socrates, whose condensed_mix_ratio is the
+                                             ! IN-CLOUD mixing ratio (used only in the cloudy part of the layer). False (default)
+                                             ! passes the grid mean, as before, so the radiation sees cf x the in-cloud water.
   logical :: use_pressure_interp_for_half_levels = .False. !By default (.False.) does linear interpolation in height for half-level temperatures. True does linear interp using pressure. 
 
   ! Incoming radiation options for namelist
@@ -139,6 +143,6 @@ LOGICAL :: l_planet_grey_surface = .TRUE.
                              inc_so2, inc_cfc11, inc_cfc12, inc_cfc113, inc_hcfc22, inc_hfc134a, &
                              use_pressure_interp_for_half_levels,  &
                              frierson_solar_rad, del_sol, del_sw, do_scm_ozone, scm_ozone, &
-                             do_cloud_phase_split
+                             do_cloud_phase_split, do_incloud_condensate
 
 end module socrates_config_mod
