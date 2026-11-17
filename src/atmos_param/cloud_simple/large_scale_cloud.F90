@@ -43,6 +43,14 @@ module large_scale_cloud_mod
   real :: freezedry_sigma_min = 0.0 ! apply freeze-dry only where p/ps > freezedry_sigma_min (e.g. 0.7 restricts it to
                                     ! the lower troposphere as in Vavrus & Waliser 2008); 0 = whole column (Liu et al. 2021)
 
+  ! Separate ice-cloud fraction (CAM5, Park et al. 2014 J. Clim. Eq. 4): where T < ice_cf_t_max,
+  ! cf = ((rh - rhc_ice)/(rhmax_ice - rhc_ice))**2 replaces the large-scale cf. rh is already relative
+  ! to ice there (sat_vapor_pres table, T < -20 C), so cf < 1 at ice saturation. Default off.
+  logical :: do_ice_cf    = .false.
+  real    :: ice_cf_t_max = 238.15   ! K (-35 C)
+  real    :: rhc_ice      = 0.8
+  real    :: rhmax_ice    = 1.1
+
   ! Parameters to control linear coefficient profile
   real :: linear_a_surf = 42
   real :: linear_a_top  = 12
@@ -67,7 +75,8 @@ module large_scale_cloud_mod
             linear_a_surf, linear_a_top, linear_power, &
             slingo_rhc_low, slingo_rhc_mid, slingo_rhc_high, &
             do_adjust_cld_by_omega, omega_adj_threshold, adj_pres_threshold, &
-            do_freezedry, qv_polar_val, freezedry_power, freezedry_sigma_min
+            do_freezedry, qv_polar_val, freezedry_power, freezedry_sigma_min, &
+            do_ice_cf, ice_cf_t_max, rhc_ice, rhmax_ice
 
   contains
 
@@ -140,8 +149,8 @@ module large_scale_cloud_mod
 
   end subroutine large_scale_cloud_init
 
-  subroutine large_scale_cloud_diag(pfull, ps, rh, q_hum, qsat, qcl_rad, wg_full, cf, Time)
-    real, intent(in),  dimension(:,:,:) :: pfull, rh, q_hum, qsat, qcl_rad, wg_full
+  subroutine large_scale_cloud_diag(pfull, ps, rh, q_hum, qsat, qcl_rad, wg_full, temp, cf, Time)
+    real, intent(in),  dimension(:,:,:) :: pfull, rh, q_hum, qsat, qcl_rad, wg_full, temp
     real, intent(in),  dimension(:,:)   :: ps
     real, intent(out), dimension(:,:,:) :: cf
     type(time_type), intent(in)         :: Time
@@ -153,6 +162,12 @@ module large_scale_cloud_mod
     end if
 
     call calc_large_scale_cld_frac(pfull, ps, rh, q_hum, qsat, rhcrit, qcl_rad, cf)
+
+    if (do_ice_cf) then
+      where (temp < ice_cf_t_max)
+        cf = (MAX(0.0, MIN(1.0, (rh - rhc_ice) / (rhmax_ice - rhc_ice))))**2
+      end where
+    end if
 
     if(do_adjust_cld_by_omega) then
       call adjust_cld_by_omega(pfull, wg_full, cf)

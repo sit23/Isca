@@ -123,7 +123,7 @@ module cloud_simple_mod
     
     call calc_reff(frac_liq, reff_rad)
 
-    call large_scale_cloud_diag(p_full, psg, rh_in_cf, q_hum, qs, qcl_rad, wg_full, cf, Time)
+    call large_scale_cloud_diag(p_full, psg, rh_in_cf, q_hum, qs, qcl_rad, wg_full, temp, cf, Time)
 
     if (do_add_stratocumulus) then
       call marine_strat_cloud_diag(temp, p_full, p_half, z_full, rh_in_cf, q_hum, &
