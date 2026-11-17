@@ -8,7 +8,7 @@ nml = amip.exp.namelist
 nml['spectral_dynamics_nml'].update({'num_levels': 47, 'vert_coord_option': 'input'})
 nml['vert_coordinate_nml'] = {'bk': LEAN47, 'pk': [0.0] * 48}
 nml['damping_driver_nml']['do_rayleigh'] = True
-nml['damping_driver_nml']['sponge_pbottom'] = 150.
+nml['damping_driver_nml']['sponge_pbottom'] = float(os.environ.get('SPONGE_PBOTTOM', 150.))
 if __name__ == '__main__':
     for i in range(int(os.environ.get('FIRST_MONTH', 1)), cpl.NMONTHS + 1):
         amip.exp.run(i, use_restart=(i > 1), num_cores=cpl.NCORES, overwrite_data=True,
