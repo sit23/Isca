@@ -322,8 +322,6 @@ exp.namelist = namelist = Namelist({
         'vert_advect_t': 'second_centered',
         'robert_coeff': 0.03,
         'ocean_topog_smoothing': 0.995,
-        'do_strat_nudging': False,
-        'nudge_u_from_file': False,
     }
 })
 
