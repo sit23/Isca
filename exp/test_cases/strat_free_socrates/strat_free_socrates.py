@@ -27,7 +27,6 @@ if conda_bin not in os.environ.get('PATH', '').split(':'):
     os.environ['PATH'] = f"{conda_bin}:{os.environ.get('PATH', '')}"
 
 from isca import SocratesCodeBase, DiagTable, Experiment, Namelist, GFDL_BASE
-from isca.util import interpolate_output
 
 parser = argparse.ArgumentParser(description="Run MiMA free-running GWD test case")
 parser.add_argument('--months', type=int, default=1, help="Number of months to run (default: 1)")
@@ -336,7 +335,7 @@ PLEVELS = [
     15000, 10000, 7000, 5000, 3000, 2000, 1000, 700, 500, 300, 200, 100, 50, 20, 10
 ]
 
-def interpolate_to_pressure_levels(experiment, num_months, p_levs=PLEVELS, files=['atmos_monthly']):
+def _unused_interpolate_to_pressure_levels(experiment, num_months, p_levs=PLEVELS, files=['atmos_monthly']):
     for m in range(1, num_months + 1):
         outdir = experiment.get_outputdir(m)
         for fname in files:
