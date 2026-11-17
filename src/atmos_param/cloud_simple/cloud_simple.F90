@@ -14,7 +14,7 @@ module cloud_simple_mod
   use          constants_mod, only: CP_AIR, GRAV, RDGAS, RVGAS, HLV, KAPPA, RADIUS, TFREEZE
   use                lcl_mod, only: lcl
   use  large_scale_cloud_mod, only: large_scale_cloud_init, large_scale_cloud_diag, &
-                                    large_scale_cloud_end
+                                    large_scale_cloud_end, get_cf_rhcrit
   use marine_strat_cloud_mod, only: marine_strat_cloud_init, marine_strat_cloud_diag, &
                                     marine_strat_cloud_end
   use  cloud_cover_diags_mod, only: cloud_cover_diags_init, cloud_cover_diags, &
@@ -42,13 +42,19 @@ module cloud_simple_mod
 
   ! For in-cloud liquid water
   real :: qcl_val = 0.2     ! g/kg
+  ! qcl_method: 'temp' (default, Liu et al. 2021: T ramp or height profile, see do_qcl_with_temp) |
+  ! 'smith': Smith (1990)-type, in-cloud q = qcl_kappa * (1 - rhc) * qsat, rhc from the cf scheme (get_cf_rhcrit);
+  ! optional cap qcl_smith_max (g/kg, <= 0 means no cap)
+  character(len=16) :: qcl_method = 'temp'
+  real :: qcl_kappa = 0.4
+  real :: qcl_smith_max = -1.0
 
   ! ----- outputs for baisc cloud diagnostics ----- !
   integer :: id_cf, id_reff_rad, id_frac_liq, id_qcl_rad, id_rh_in_cf
 
   namelist /cloud_simple_nml/ &
             T_min, T_max, reff_liq, reff_ice, liq_frac_method, &
-            qcl_val, do_qcl_with_temp, &
+            qcl_val, do_qcl_with_temp, qcl_method, qcl_kappa, qcl_smith_max, &
             do_add_stratocumulus, do_cloud_cover_diags
 
   contains
@@ -131,6 +137,7 @@ module cloud_simple_mod
     end if
 
     call calc_qcl_rad(p_full, temp, cf, qcl_rad)
+    if (trim(qcl_method) == 'smith') call calc_qcl_rad_smith(p_full, psg, temp, qs, cf, qcl_rad)
 
     if (do_cloud_cover_diags) call cloud_cover_diags(cf, p_full, p_half, Time)
 
@@ -196,6 +203,19 @@ module cloud_simple_mod
     qcl_rad = cf * in_cloud_qcl
 
   end subroutine calc_qcl_rad
+
+  subroutine calc_qcl_rad_smith(p_full, psg, temp, qs, cf, qcl_rad)
+    real, intent(in),  dimension(:,:,:) :: p_full, temp, qs, cf
+    real, intent(in),  dimension(:,:)   :: psg
+    real, intent(out), dimension(:,:,:) :: qcl_rad
+    real, dimension(size(temp,1), size(temp,2), size(temp,3)) :: rhc, in_cloud_qcl
+
+    call get_cf_rhcrit(p_full, psg, temp, rhc)
+    in_cloud_qcl = qcl_kappa * MAX(0.0, 1.0 - rhc) * qs
+    if (qcl_smith_max > 0.0) in_cloud_qcl = MIN(in_cloud_qcl, qcl_smith_max / 1.0e3)
+    qcl_rad = cf * in_cloud_qcl
+
+  end subroutine calc_qcl_rad_smith
 
   subroutine output_cloud_diags(cf, reff_rad, frac_liq, qcl_rad, rh_in_cf, Time)
     real, intent(in), dimension(:,:,:) :: cf, reff_rad, frac_liq, qcl_rad, rh_in_cf

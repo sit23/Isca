@@ -350,4 +350,24 @@ module large_scale_cloud_mod
 
   end subroutine large_scale_cloud_end
 
+  subroutine get_cf_rhcrit(p_full, ps, temp, rhc)
+    ! Effective critical RH of the cloud-fraction scheme, for condensate closures (cloud_simple qcl_method='smith'):
+    ! linear scheme cf = 1 + a(rh-1) => rhc = 1 - 1/a(p); R5 ice cloud (do_ice_cf, T < ice_cf_t_max) => rhc_ice.
+    real, intent(in),  dimension(:,:,:) :: p_full, temp
+    real, intent(in),  dimension(:,:)   :: ps
+    real, intent(out), dimension(:,:,:) :: rhc
+    integer :: k
+
+    if (cf_diag_formula /= B_LINEAR) call error_mesg(mod_name, &
+         'get_cf_rhcrit (qcl_method=smith) needs cf_diag_formula_name=linear', FATAL)
+    do k=1,size(p_full,3)
+      rhc(:,:,k) = 1.0 - 1.0 / (linear_a_top + (linear_a_surf-linear_a_top) * &
+                        EXP(1.0 - (ps/p_full(:,:,k))**linear_power))
+    end do
+    if (do_ice_cf) then
+      where (temp < ice_cf_t_max) rhc = rhc_ice
+    end if
+
+  end subroutine get_cf_rhcrit
+
 end module large_scale_cloud_mod
