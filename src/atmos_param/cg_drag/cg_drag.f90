@@ -1317,6 +1317,7 @@ real,    dimension(:,:,0:),  intent(out)            :: ked
       integer                 ::   iz0, iztop
       integer                 ::   i, j, k, ink, n
       real                    ::   ampl, cwthis, Bnthis, flagthis
+      real                    ::   lat_deg_c, pif_c = 3.14159265358979/180.
 !------------------------------------------------------------------
 !  local variables:
 !
@@ -1372,10 +1373,23 @@ real,    dimension(:,:,0:),  intent(out)            :: ked
         do i=1,size(u,1)
 !added by cig, january 2017, Changed indicies RC 2019
 	  !if ((lat(i+is-1,j+js-1) <= dphin) .and. (lat(i+is-1,j+js-1) >= dphis)) then
-      if ((lat(i,j) <= dphin) .and. (lat(i,j) >= dphis)) then
+! Fix (ocean worker, Nov 2026): lat is in radians, dphin/dphis in degrees, so the original test was true at every
+! latitude (cwtropics everywhere, no narrow band, and flag overwritten with 0). Compare in degrees, set flagthis
+! (flag itself must not be overwritten). source_lat_fix=.false. restores the old behaviour.
+      if (source_lat_fix) then
+         lat_deg_c = lat(i,j)/pif_c
+      else
+         lat_deg_c = lat(i,j)
+      endif
+      if ((lat_deg_c <= dphin) .and. (lat_deg_c >= dphis)) then
                 cwthis=cwtropics
 		Bnthis=0.
-		flag=0
+		if (source_lat_fix) then
+		   flagthis=0
+		else
+		   flag=0
+		   flagthis=flag
+		endif
     	  else
                 cwthis=cw
 		Bnthis=Bn
