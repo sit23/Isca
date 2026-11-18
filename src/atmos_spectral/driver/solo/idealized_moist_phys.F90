@@ -28,6 +28,7 @@ use       cloud_spookie_mod, only: cloud_spookie_init, cloud_spookie
 use         mixed_layer_mod, only: mixed_layer_init, mixed_layer, mixed_layer_end, albedo_calc, &
                                      mixed_layer_uncoupled_pme, mixed_layer_tile_albedo, &
                                      mixed_layer_tile_diagnostics, mixed_layer_tile_coupling, &
+                                     mixed_layer_get_ice_concentration, &
                                      mixed_layer_tile_cpl_heat
 use       ocean_coupler_mod, only: ocean_coupler_active, ocean_coupler_put_runoff, ocean_coupler_has_ice
 
@@ -193,8 +194,14 @@ namelist / idealized_moist_phys_nml / turb, lwet_convection, do_bm, do_ras, roug
                                       max_bucket_depth_land, robert_bucket, raw_bucket, &
                                       do_lscale_cond, do_socrates_radiation, do_lcl_diffusivity_depth, damping_coeff_bucket, &
                                       finite_bucket_depth_over_land, &
-                                      do_local_heating, surface_tiles
+                                      do_local_heating, surface_tiles, &
+                                      elf_exclude_sea_ice, elf_ice_threshold
 
+
+! SimCloud: exclude sea-ice-covered points (concentration > elf_ice_threshold; prescribed ice from mixed_layer,
+! or coupled ice fraction cpl_ice_frac) from the ELF/marine-stratocumulus ocean mask. Default off (mask = .not. land).
+logical :: elf_exclude_sea_ice = .false.
+real    :: elf_ice_threshold   = 0.5
 
 integer, parameter :: num_time_levels = 2 ! Add bucket - number of time levels added to allow timestepping in this module
 real, allocatable, dimension(:,:,:)   :: bucket_depth
@@ -994,6 +1001,8 @@ real, dimension(size(ug,1), size(ug,2)) :: flux_q_surf_part, flux_q_atm_part, fl
 
 ! Simple cloud scheme variabilies to pass to radiation
 real, dimension(size(ug,1), size(ug,2), size(ug,3))    :: cf_rad, reff_rad, qcl_rad, cca_rad
+logical, dimension(size(ug,1), size(ug,2)) :: elf_ocean   ! ELF ocean mask (optionally without sea ice)
+real,    dimension(size(ug,1), size(ug,2)) :: elf_ice
 
 real, intent(in) , dimension(:,:,:), optional :: mask
 integer, intent(in) , dimension(:,:),   optional :: kbot
@@ -1177,6 +1186,14 @@ endif
  cca_rad  = 0.
 
 if(do_cloud_simple) then
+    elf_ocean = .not. land
+    if (elf_exclude_sea_ice) then
+      call mixed_layer_get_ice_concentration(elf_ice)
+      if (allocated(cpl_ice_frac) .and. allocated(cpl_frac)) then
+        where (cpl_frac > 0.) elf_ice = max(elf_ice, cpl_ice_frac)
+      end if
+      elf_ocean = elf_ocean .and. (elf_ice <= elf_ice_threshold)
+    end if
     call cloud_simple(p_half(:,:,:,current),               &
                       p_full(:,:,:,current),               &
                       Time,                                &
@@ -1189,7 +1206,7 @@ if(do_cloud_simple) then
                       q_2m(:,:),                           &
                       rh_2m(:,:),                          &
                       klcls(:,:),                          &
-                      .not. land(:,:),                     & ! ocean mask, True is for ocean
+                      elf_ocean(:,:),                      & ! ocean mask, True is for ocean
                       ! ----- outs -----
                       cf_rad(:,:,:),                       &
                       reff_rad(:,:,:),                     &

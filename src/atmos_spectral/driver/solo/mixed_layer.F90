@@ -83,7 +83,7 @@ character(len=128), parameter :: mod_name='mixed_layer'
 
 public :: mixed_layer_init, mixed_layer, mixed_layer_end, albedo_calc, mixed_layer_uncoupled_pme
 public :: mixed_layer_tile_albedo, mixed_layer_tile_diagnostics, mixed_layer_tile_coupling, &
-          mixed_layer_tile_cpl_heat
+          mixed_layer_tile_cpl_heat, mixed_layer_get_ice_concentration
 
 !=================================================================================================================================
 
@@ -1767,6 +1767,15 @@ endif
 module_is_initialized = .false.
 
 end subroutine mixed_layer_end
+
+!=================================================================================================================================
+subroutine mixed_layer_get_ice_concentration(ice)
+! Current (prescribed/interpolated) sea-ice concentration, 0 where not allocated. Used by idealized_moist_phys to
+! exclude sea ice from the SimCloud ELF ocean mask (idealized_moist_phys_nml elf_exclude_sea_ice).
+real, intent(out), dimension(:,:) :: ice
+ice = 0.
+if (allocated(ice_concentration)) ice = ice_concentration
+end subroutine mixed_layer_get_ice_concentration
 
 !=================================================================================================================================
 
