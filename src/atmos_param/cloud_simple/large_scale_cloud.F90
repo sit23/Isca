@@ -50,6 +50,10 @@ module large_scale_cloud_mod
   real    :: ice_cf_t_max = 238.15   ! K (-35 C)
   real    :: rhc_ice      = 0.8
   real    :: rhmax_ice    = 1.1
+  ! Optional second (warmer) gate applied only aloft (p/ps < ice_cf_sigma_max2), e.g. -20 C above sigma 0.7, so
+  ! mixed-phase mid-level cloud uses the ice cf while polar boundary-layer cloud keeps the linear cf. <= 0: off.
+  real    :: ice_cf_t_max2     = -1.0
+  real    :: ice_cf_sigma_max2 = 0.7
 
   ! Parameters to control linear coefficient profile
   real :: linear_a_surf = 42
@@ -76,7 +80,7 @@ module large_scale_cloud_mod
             slingo_rhc_low, slingo_rhc_mid, slingo_rhc_high, &
             do_adjust_cld_by_omega, omega_adj_threshold, adj_pres_threshold, &
             do_freezedry, qv_polar_val, freezedry_power, freezedry_sigma_min, &
-            do_ice_cf, ice_cf_t_max, rhc_ice, rhmax_ice
+            do_ice_cf, ice_cf_t_max, rhc_ice, rhmax_ice, ice_cf_t_max2, ice_cf_sigma_max2
 
   contains
 
@@ -156,6 +160,7 @@ module large_scale_cloud_mod
     type(time_type), intent(in)         :: Time
     real, dimension(size(rh,1), size(rh,2), size(rh,3)) :: rhcrit
     logical :: used
+    integer :: k
 
     if (do_simple_rhcrit) then
       call calc_rhcrit(pfull, rhcrit)
@@ -167,6 +172,13 @@ module large_scale_cloud_mod
       where (temp < ice_cf_t_max)
         cf = (MAX(0.0, MIN(1.0, (rh - rhc_ice) / (rhmax_ice - rhc_ice))))**2
       end where
+      if (ice_cf_t_max2 > 0.0) then
+        do k=1,size(pfull,3)
+          where (temp(:,:,k) < ice_cf_t_max2 .and. pfull(:,:,k)/ps < ice_cf_sigma_max2)
+            cf(:,:,k) = (MAX(0.0, MIN(1.0, (rh(:,:,k) - rhc_ice) / (rhmax_ice - rhc_ice))))**2
+          end where
+        end do
+      end if
     end if
 
     if(do_adjust_cld_by_omega) then
@@ -366,6 +378,11 @@ module large_scale_cloud_mod
     end do
     if (do_ice_cf) then
       where (temp < ice_cf_t_max) rhc = rhc_ice
+      if (ice_cf_t_max2 > 0.0) then
+        do k=1,size(p_full,3)
+          where (temp(:,:,k) < ice_cf_t_max2 .and. p_full(:,:,k)/ps < ice_cf_sigma_max2) rhc(:,:,k) = rhc_ice
+        end do
+      end if
     end if
 
   end subroutine get_cf_rhcrit
