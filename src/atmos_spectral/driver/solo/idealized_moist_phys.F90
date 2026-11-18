@@ -182,6 +182,11 @@ logical :: do_local_heating = .false.
 ! reproduces the model without tiles.
 logical :: surface_tiles = .false.
 
+! SimCloud: exclude sea-ice-covered points (concentration > elf_ice_threshold; prescribed ice from mixed_layer,
+! or coupled ice fraction cpl_ice_frac) from the ELF/marine-stratocumulus ocean mask. Default off (mask = .not. land).
+logical :: elf_exclude_sea_ice = .false.
+real    :: elf_ice_threshold   = 0.5
+
 namelist / idealized_moist_phys_nml / turb, lwet_convection, do_bm, do_ras, roughness_heat,  &
                                       do_cloud_simple, do_cloud_spookie,             &
                                       two_stream_gray, do_rrtm_radiation, do_damping,&
@@ -197,11 +202,6 @@ namelist / idealized_moist_phys_nml / turb, lwet_convection, do_bm, do_ras, roug
                                       do_local_heating, surface_tiles, &
                                       elf_exclude_sea_ice, elf_ice_threshold
 
-
-! SimCloud: exclude sea-ice-covered points (concentration > elf_ice_threshold; prescribed ice from mixed_layer,
-! or coupled ice fraction cpl_ice_frac) from the ELF/marine-stratocumulus ocean mask. Default off (mask = .not. land).
-logical :: elf_exclude_sea_ice = .false.
-real    :: elf_ice_threshold   = 0.5
 
 integer, parameter :: num_time_levels = 2 ! Add bucket - number of time levels added to allow timestepping in this module
 real, allocatable, dimension(:,:,:)   :: bucket_depth
