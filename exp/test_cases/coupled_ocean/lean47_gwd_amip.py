@@ -7,7 +7,7 @@ LEAN47 = [0.0, 0.0005, 0.00096, 0.00164, 0.0026, 0.00388, 0.0055, 0.00745, 0.009
 nml = amip.exp.namelist
 nml['spectral_dynamics_nml'].update({'num_levels': 47, 'vert_coord_option': 'input'})
 nml['vert_coordinate_nml'] = {'bk': LEAN47, 'pk': [0.0] * 48}
-nml['damping_driver_nml']['do_rayleigh'] = True
+nml['damping_driver_nml']['do_rayleigh'] = (os.environ.get('RAYLEIGH', '1') == '1')
 nml['damping_driver_nml']['sponge_pbottom'] = float(os.environ.get('SPONGE_PBOTTOM', 150.))
 if os.environ.get('OZONE_CMIP5') == '1':   # Daniel's seasonally varying CMIP5 ozone (Isca-wseviour-soc strat_nudging input)
     amip.exp.inputfiles.append(os.path.expanduser('~/claude_isca_repos/Isca-wseviour-soc/exp/test_cases/strat_nudging/input/ozone_1990_cmip5.nc'))
