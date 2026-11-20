@@ -162,7 +162,12 @@ for item in filter(None, os.environ.get('SIS_PARAMS', '').split(',')):
 for item in filter(None, os.environ.get('TUNE', '').split(',')):
     key, value = item.split('=', 1)
     nml, name = key.split(':')
-    exp.namelist.setdefault(nml.strip(), {})[name.strip()] = ast.literal_eval(value.strip())
+    if os.environ.get('TUNE_FIX') == '1':   # f90nml setdefault bug: first key set in a NEW section was silently lost
+        if nml.strip() not in exp.namelist:
+            exp.namelist[nml.strip()] = {}
+        exp.namelist[nml.strip()][name.strip()] = ast.literal_eval(value.strip())
+    else:
+        exp.namelist.setdefault(nml.strip(), {})[name.strip()] = ast.literal_eval(value.strip())
 
 if __name__ == '__main__':
     if not os.environ.get('SKIP_COMPILE'):
