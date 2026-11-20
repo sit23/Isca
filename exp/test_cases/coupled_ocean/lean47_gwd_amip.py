@@ -9,6 +9,9 @@ nml['spectral_dynamics_nml'].update({'num_levels': 47, 'vert_coord_option': 'inp
 nml['vert_coordinate_nml'] = {'bk': LEAN47, 'pk': [0.0] * 48}
 nml['damping_driver_nml']['do_rayleigh'] = True
 nml['damping_driver_nml']['sponge_pbottom'] = float(os.environ.get('SPONGE_PBOTTOM', 150.))
+if os.environ.get('OZONE_CMIP5') == '1':   # Daniel's seasonally varying CMIP5 ozone (Isca-wseviour-soc strat_nudging input)
+    amip.exp.inputfiles.append(os.path.expanduser('~/claude_isca_repos/Isca-wseviour-soc/exp/test_cases/strat_nudging/input/ozone_1990_cmip5.nc'))
+    nml['socrates_rad_nml'].update({'ozone_file_name': 'ozone_1990_cmip5', 'ozone_field_name': 'ozone_1990_cmip5'})
 if os.environ.get('DAILY_U', '0') == '1':   # opt-in daily u (3-D) for SSW / vortex-variability diagnostics
     cpl.diag.add_file('atmos_daily', 1, 'days', time_units='days')
     cpl.diag.add_field('dynamics', 'ucomp', time_avg=True, files=['atmos_daily'])
