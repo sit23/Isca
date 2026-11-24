@@ -29,7 +29,9 @@ inputfile1 = 'q6m2y45l800u200' # INCLUDE THIS FOR HEATING
 #inputpath2 = 'input/asymmetry/'  # INCLUDE THIS FOR TOPOGRAPHY
 #inputfile2 = 'h4000m2l25u65' # INCLUDE THIS FOR TOPOGRAPHY
 
-exp_name = 'PK_e0v4z13_'+inputfile1+'_L60' # experiment name
+import os
+SSW = os.environ.get('PK_SSW','1')=='1' # PK_SSW=1: wave-2 heating (SSW run); PK_SSW=0: no-SSW run
+exp_name = 'mlstrat_dry_'+('ssw_'+inputfile1 if SSW else 'nossw')+'_L60' # experiment name
 exp = Experiment(exp_name, codebase=cb)
 
 exp.inputfiles = [os.path.join(GFDL_BASE,inputpath1+inputfile1+'.nc')] #,\ # INCLUDE THIS FOR HEATING
@@ -38,21 +40,21 @@ exp.inputfiles = [os.path.join(GFDL_BASE,inputpath1+inputfile1+'.nc')] #,\ # INC
 #Tell model how to write diagnostics
 diag = DiagTable()
 #diag.add_file('atmos_monthly', 30, 'days', time_units='days') 
-diag.add_file('atmos_daily', 1, 'days', time_units='days') # added output of daily file
+diag.add_file('atmos_daily', 3, 'hours', time_units='hours') # 3-hourly instantaneous output (as Oskar paper-datageneration)
 
 #Tell model which diagnostics to write
-diag.add_field('dynamics', 'ps', time_avg=True)
-diag.add_field('dynamics', 'sphum', time_avg=True) # added diagnostic field for plevel_interp
+diag.add_field('dynamics', 'ps', time_avg=False)
+diag.add_field('dynamics', 'sphum', time_avg=False) # added diagnostic field for plevel_interp
 diag.add_field('dynamics', 'zsurf') # added diagnostic field for plevel_interp - zsurf is static so can't get time average
 diag.add_field('dynamics', 'bk') # required diagnostic field for plevel_interp
 diag.add_field('dynamics', 'pk') # required diagnostic field for plevel_interp
-diag.add_field('dynamics', 'ucomp', time_avg=True)
-diag.add_field('dynamics', 'vcomp', time_avg=True)
-diag.add_field('dynamics', 'omega', time_avg=True) # required diagnostic field vertical velocity for EP Flux
-diag.add_field('dynamics', 'temp', time_avg=True)
-diag.add_field('hs_forcing', 'teq', time_avg=True) # diagnostic field to double check Teq
-diag.add_field('hs_forcing', 'local_heating', time_avg=True) # INCLUDE THIS FOR HEATING
-diag.add_field('dynamics', 'height', time_avg=True) # diagnostic field geopotential height
+diag.add_field('dynamics', 'ucomp', time_avg=False)
+diag.add_field('dynamics', 'vcomp', time_avg=False)
+diag.add_field('dynamics', 'omega', time_avg=False) # required diagnostic field vertical velocity for EP Flux
+diag.add_field('dynamics', 'temp', time_avg=False)
+diag.add_field('hs_forcing', 'teq', time_avg=False) # diagnostic field to double check Teq
+diag.add_field('hs_forcing', 'local_heating', time_avg=False) # INCLUDE THIS FOR HEATING
+diag.add_field('dynamics', 'height', time_avg=False) # diagnostic field geopotential height
 
 exp.diag_table = diag
 
@@ -116,8 +118,6 @@ namelist = Namelist({
         'sponge_flag': True,      # sponge layer for simple damping in upper levels
 
         # variables for including heating
-        'local_heating_option': 'from_file', # INCLUDE THIS FOR HEATING
-        'local_heating_file': inputfile1 # INCLUDE THIS FOR HEATING
     },
 
     'diag_manager_nml': {
@@ -134,11 +134,14 @@ namelist = Namelist({
     }
 })
 
+if SSW:
+    namelist['hs_forcing_nml']['local_heating_option']='from_file'
+    namelist['hs_forcing_nml']['local_heating_file']=inputfile1
 exp.namelist = namelist
 exp.set_resolution(*RESOLUTION)
 
 #Let's do a run!
 if __name__ == '__main__':
     exp.run(1, num_cores=NCORES, use_restart=False)
-    for i in range(2, 505): #504 + 1 months for ~42y worth - NOTE: discard first 2y as spin-up
+    for i in range(2, 504): #504 + 1 months for ~42y worth - NOTE: discard first 2y as spin-up
         exp.run(i, num_cores=NCORES)  # use the restart i-1 by default
