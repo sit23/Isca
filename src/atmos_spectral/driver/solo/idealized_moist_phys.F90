@@ -145,6 +145,7 @@ real :: roughness_heat = 0.05
 real :: roughness_moist = 0.05
 real :: roughness_mom = 0.05
 real :: land_roughness_prefactor = 1.0
+real :: land_roughness_mom_prefactor = -1.0 ! if > 0, replaces land_roughness_prefactor for MOMENTUM roughness over land only (heat/moisture keep land_roughness_prefactor)
 
 ! options for adding idealised land
 
@@ -187,7 +188,7 @@ namelist / idealized_moist_phys_nml / turb, lwet_convection, do_bm, do_ras, roug
                                       mixed_layer_bc, do_simple,                     &
                                       roughness_moist, roughness_mom, do_virtual,    &
                                       land_option, land_file_name, land_field_name,  & ! options for idealised land
-                                      land_roughness_prefactor,                      &
+                                      land_roughness_prefactor, land_roughness_mom_prefactor, &
                                       gp_surface, convection_scheme,                 &
                                       bucket, init_bucket_depth, init_bucket_depth_land, &
                                       max_bucket_depth_land, robert_bucket, raw_bucket, &
@@ -665,7 +666,7 @@ endif
 if(trim(land_option) .eq. 'input') then
 
     where(land)
-    rough_mom   = land_roughness_prefactor * rough_mom
+    rough_mom   = merge(land_roughness_mom_prefactor, land_roughness_prefactor, land_roughness_mom_prefactor > 0.0) * rough_mom
     rough_heat  = land_roughness_prefactor * rough_heat
     rough_moist = land_roughness_prefactor * rough_moist
     end where
@@ -715,7 +716,7 @@ if (surface_tiles) then
   rough_mom_tile(:,:,4) = rough_mom_tile(:,:,1) ; rough_heat_tile(:,:,4) = rough_heat_tile(:,:,1)
   rough_moist_tile(:,:,4) = rough_moist_tile(:,:,1)
   if (trim(land_option) == 'input') then
-    rough_mom_tile(:,:,2)   = land_roughness_prefactor * rough_mom_tile(:,:,2)
+    rough_mom_tile(:,:,2)   = merge(land_roughness_mom_prefactor, land_roughness_prefactor, land_roughness_mom_prefactor > 0.0) * rough_mom_tile(:,:,2)
     rough_heat_tile(:,:,2)  = land_roughness_prefactor * rough_heat_tile(:,:,2)
     rough_moist_tile(:,:,2) = land_roughness_prefactor * rough_moist_tile(:,:,2)
   endif
