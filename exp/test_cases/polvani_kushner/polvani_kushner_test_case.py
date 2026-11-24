@@ -43,18 +43,14 @@ diag = DiagTable()
 diag.add_file('atmos_daily', 3, 'hours', time_units='hours') # 3-hourly instantaneous output (as Oskar paper-datageneration)
 
 #Tell model which diagnostics to write
+# Disk-limited output (mlstrat): only ps, u, v, T (+static bk, pk, zsurf); no sphum/omega/teq/heating/height
 diag.add_field('dynamics', 'ps', time_avg=False)
-diag.add_field('dynamics', 'sphum', time_avg=False) # added diagnostic field for plevel_interp
 diag.add_field('dynamics', 'zsurf') # added diagnostic field for plevel_interp - zsurf is static so can't get time average
 diag.add_field('dynamics', 'bk') # required diagnostic field for plevel_interp
 diag.add_field('dynamics', 'pk') # required diagnostic field for plevel_interp
 diag.add_field('dynamics', 'ucomp', time_avg=False)
 diag.add_field('dynamics', 'vcomp', time_avg=False)
-diag.add_field('dynamics', 'omega', time_avg=False) # required diagnostic field vertical velocity for EP Flux
 diag.add_field('dynamics', 'temp', time_avg=False)
-diag.add_field('hs_forcing', 'teq', time_avg=False) # diagnostic field to double check Teq
-diag.add_field('hs_forcing', 'local_heating', time_avg=False) # INCLUDE THIS FOR HEATING
-diag.add_field('dynamics', 'height', time_avg=False) # diagnostic field geopotential height
 
 exp.diag_table = diag
 
