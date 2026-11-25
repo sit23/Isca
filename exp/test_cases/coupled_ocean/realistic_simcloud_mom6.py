@@ -136,7 +136,12 @@ exp.namelist = Namelist({
 for item in filter(None, os.environ.get('TUNE', '').split(',')):
     key, value = item.split('=', 1)
     nml, name = key.split(':')
-    exp.namelist.setdefault(nml.strip(), {})[name.strip()] = ast.literal_eval(value.strip())
+    # f90nml setdefault bug: the first key set in a NEW section was silently lost (OC-06). Fixed behaviour is the default; TUNE_FIX=0 restores the old (buggy) behaviour.
+    if os.environ.get('TUNE_FIX', '1') == '0':
+        exp.namelist.setdefault(nml.strip(), {})[name.strip()] = ast.literal_eval(value.strip()); continue
+    if nml.strip() not in exp.namelist:
+        exp.namelist[nml.strip()] = {}
+    exp.namelist[nml.strip()][name.strip()] = ast.literal_eval(value.strip())
 
 if __name__ == '__main__':
     if not os.environ.get('SKIP_COMPILE'):
