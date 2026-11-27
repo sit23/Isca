@@ -194,6 +194,12 @@ logical :: albedo_from_nudge_file = .false.
 character(len=256) :: land_ice_file_name = ''
 character(len=256) :: land_ice_field_name = 'land_ice'
 real :: land_ice_albedo = 0.8
+! Snow-free land albedo map (27 Nov 2026): land_albedo_file_name (in INPUT, without .nc, on the model grid) holds
+! a broadband snow-free surface albedo (e.g. the MODIS-based background albedo climatology, Schaaf et al. 2002,
+! as used by the IFS/ERA5). Where land, it replaces land_albedo_prefactor*albedo_value; land ice, snow and
+! sea ice are then applied on top as before. Default '' = unchanged (uniform land albedo).
+character(len=256) :: land_albedo_file_name = ''
+character(len=256) :: land_albedo_field_name = 'land_albedo'
 real :: snow_albedo_land = -1.
 real :: snow_t_full = 263.15
 real :: snow_t_none = 273.15
@@ -234,6 +240,7 @@ namelist/mixed_layer_nml/ evaporation, depth, qflux_amp, qflux_width, tconst,&
                               do_nudging_correction, do_prescribe_albedo, time_varying_albedo, albedo_file_name, &
                               prescribe_nh_albedo_only, read_const_correct, read_nudge_out, albedo_from_nudge_file, &
                               land_ice_file_name, land_ice_field_name, land_ice_albedo, &
+                              land_albedo_file_name, land_albedo_field_name, &
                               snow_albedo_land, snow_t_full, snow_t_none
 
 !=================================================================================================================================
@@ -298,6 +305,7 @@ real, allocatable, dimension(:,:)   ::                                        &
      flux_thermo_ice,              &   ! Conductive heat flux through ice
      corrected_flux_noq
 real, allocatable, dimension(:,:) :: h_thermo_ice_in, nudge_flux, nudge_correction, albedo_in
+real, allocatable, dimension(:,:) :: land_albedo_map
 real :: const_nudge_correction 
 type(interpolate_type),save :: nudge_ice_interp
 type(interpolate_type),save :: albedo_interp
@@ -734,6 +742,13 @@ if ((.not. do_thermo_ice) .and. (.not. do_prescribe_albedo)) then ! NTL 01/23 th
 
     where(land) albedo = land_albedo_prefactor * albedo
 
+    if (trim(land_albedo_file_name) /= '') then
+      allocate(land_albedo_map(is:ie, js:je))
+      call read_data(trim('INPUT/'//trim(land_albedo_file_name)//'.nc'), trim(land_albedo_field_name), &
+                     land_albedo_map, grid_domain)
+      where (land .and. land_albedo_map > 0. .and. land_albedo_map < 1.) albedo = land_albedo_map
+    endif
+
     endif
 
     !mj MiMA albedo choices.
@@ -786,6 +801,9 @@ if ((.not. do_thermo_ice) .and. (.not. do_prescribe_albedo)) then ! NTL 01/23 th
       if (albedo_choice == 1) then
         albedo_initial_tile(:,:,1) = albedo_value
         if (trim(land_option) .eq. 'input') albedo_initial_tile(:,:,2) = land_albedo_prefactor * albedo_value
+        if (allocated(land_albedo_map)) then
+          where (land_albedo_map > 0. .and. land_albedo_map < 1.) albedo_initial_tile(:,:,2) = land_albedo_map
+        endif
       endif
       albedo_initial_tile(:,:,3) = albedo_initial_tile(:,:,1)
       albedo_initial_tile(:,:,4) = albedo_initial_tile(:,:,1)
