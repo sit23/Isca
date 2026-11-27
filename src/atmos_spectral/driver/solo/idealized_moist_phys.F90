@@ -1211,7 +1211,8 @@ if(do_cloud_simple) then
                       ! ----- outs -----
                       cf_rad(:,:,:),                       &
                       reff_rad(:,:,:),                     &
-                      qcl_rad(:,:,:)                       )
+                      qcl_rad(:,:,:),                      &
+                      klzbs(:,:), convective_rain(:,:)     )
 elseif(do_cloud_spookie) then
     cf_rad(:,:,:)   = 0.
     reff_rad(:,:,:) = 0.

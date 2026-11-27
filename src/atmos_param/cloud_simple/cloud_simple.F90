@@ -49,13 +49,27 @@ module cloud_simple_mod
   real :: qcl_kappa = 0.4
   real :: qcl_smith_max = -1.0
 
+  ! Convective cloud coupled to the convection scheme (Slingo 1987, QJRMS 113, 899-927, Eqs. 1-2 and Table 1).
+  ! Default off. Cc = conv_cf_a + conv_cf_b * ln(P), P = convective precipitation (mm/day), 0 <= Cc <= conv_cf_max;
+  ! Table 1 of Slingo (1987) gives Cc = 0.4 at 3.4 and 0.5 at 7.7 mm/day -> a = 0.246, b = 0.125.
+  ! Base = LCL, top = level of zero buoyancy (from qe_moist_convection). Deep convection (top above conv_p_deep):
+  ! conv_deep_frac*Cc fills LCL..top and the remaining (1-conv_deep_frac)*Cc is shallow, below conv_p_shallow_top;
+  ! anvil cirrus 2*(Cc - 0.3) in the top layer if Cc > 0.4 (Slingo Eq. 2). Otherwise Cc fills LCL..top.
+  ! Combined with the diagnosed cloud as cf = cf_conv + (1 - cf_conv) * cf (convective part saturated, Slingo Eq. 5 spirit).
+  logical :: do_conv_cloud = .false.
+  real :: conv_cf_a = 0.246, conv_cf_b = 0.125, conv_cf_max = 0.8
+  real :: conv_deep_frac = 0.25, conv_p_deep = 40000.0, conv_p_shallow_top = 70000.0
+  real :: conv_anvil_cc_min = 0.4, conv_anvil_c0 = 0.3, conv_anvil_fac = 2.0
+
   ! ----- outputs for baisc cloud diagnostics ----- !
-  integer :: id_cf, id_reff_rad, id_frac_liq, id_qcl_rad, id_rh_in_cf
+  integer :: id_cf, id_reff_rad, id_frac_liq, id_qcl_rad, id_rh_in_cf, id_cf_conv
 
   namelist /cloud_simple_nml/ &
             T_min, T_max, reff_liq, reff_ice, liq_frac_method, &
             qcl_val, do_qcl_with_temp, qcl_method, qcl_kappa, qcl_smith_max, &
-            do_add_stratocumulus, do_cloud_cover_diags
+            do_add_stratocumulus, do_cloud_cover_diags, &
+            do_conv_cloud, conv_cf_a, conv_cf_b, conv_cf_max, conv_deep_frac, conv_p_deep, &
+            conv_p_shallow_top, conv_anvil_cc_min, conv_anvil_c0, conv_anvil_fac
 
   contains
 
@@ -95,6 +109,9 @@ module cloud_simple_mod
     id_rh_in_cf = register_diag_field (mod_name_cld, 'rh_in_cf', axes(1:3), Time, &
                     'RH as a percent', '%')
 
+    id_cf_conv = register_diag_field (mod_name_cld, 'cf_conv', axes(1:3), Time, &
+                   'Convective cloud fraction (Slingo 1987)', '0-1')
+
     call large_scale_cloud_init(axes, Time)
 
     if (do_add_stratocumulus) call marine_strat_cloud_init(axes, Time)
@@ -108,14 +125,17 @@ module cloud_simple_mod
   ! ====================== Main Cloud Subroutine ====================== !
   subroutine cloud_simple(p_half, p_full, Time, temp, q_hum, z_full, &
                           wg_full, psg, temp_2m, q_2m, rh_2m, klcls, ocean, &
-                          cf, reff_rad, qcl_rad)  ! outs
+                          cf, reff_rad, qcl_rad, klzbs, conv_rain)  ! outs, then optional ins
     real, intent(in),  dimension(:,:,:) :: temp, q_hum, p_full, p_half, z_full, wg_full
     real, intent(in),  dimension(:,:)   :: psg, temp_2m, q_2m, rh_2m
     integer, intent(in), dimension(:,:) :: klcls
     logical, intent(in), dimension(:,:) :: ocean
     type(time_type),   intent(in)       :: Time
     real, intent(out), dimension(:,:,:) :: cf, reff_rad, qcl_rad
-    real, dimension(size(temp,1), size(temp,2), size(temp,3)) :: qs, frac_liq, rh_in_cf
+    integer, intent(in), dimension(:,:), optional :: klzbs
+    real, intent(in), dimension(:,:), optional :: conv_rain   ! convective precipitation, kg/m2/s
+    real, dimension(size(temp,1), size(temp,2), size(temp,3)) :: qs, frac_liq, rh_in_cf, cf_conv
+    logical :: used
 
     !check initiation has been done - ie read in parameters
     if (do_init) call error_mesg ('cloud_simple',  &
@@ -136,6 +156,13 @@ module cloud_simple_mod
               temp_2m, q_2m, rh_2m, psg, wg_full, klcls, cf, Time, ocean)
     end if
 
+    if (do_conv_cloud) then
+      if (.not. (present(klzbs) .and. present(conv_rain))) call error_mesg('cloud_simple', &
+          'do_conv_cloud needs klzbs and conv_rain', FATAL)
+      call add_conv_cloud(p_full, klcls, klzbs, conv_rain, cf, cf_conv)
+      if (id_cf_conv > 0) used = send_data(id_cf_conv, cf_conv, Time)
+    end if
+
     call calc_qcl_rad(p_full, temp, cf, qcl_rad)
     if (trim(qcl_method) == 'smith') call calc_qcl_rad_smith(p_full, psg, temp, qs, cf, qcl_rad)
 
@@ -144,6 +171,42 @@ module cloud_simple_mod
     call output_cloud_diags(cf, reff_rad, frac_liq, qcl_rad, rh_in_cf, Time)
 
   end subroutine cloud_simple
+
+  subroutine add_conv_cloud(p_full, klcls, klzbs, conv_rain, cf, cf_conv)
+    ! Slingo (1987) convective cloud, see the namelist comment above. k = 1 is the model top.
+    real, intent(in), dimension(:,:,:)    :: p_full
+    integer, intent(in), dimension(:,:)   :: klcls, klzbs
+    real, intent(in), dimension(:,:)      :: conv_rain
+    real, intent(inout), dimension(:,:,:) :: cf
+    real, intent(out), dimension(:,:,:)   :: cf_conv
+    integer :: i, j, k, kb, kt
+    real :: prate, cc
+
+    cf_conv = 0.0
+    do j = 1, size(cf, 2)
+      do i = 1, size(cf, 1)
+        prate = conv_rain(i,j) * 86400.0     ! kg/m2/s -> mm/day
+        kb = klcls(i,j); kt = klzbs(i,j)
+        if (prate <= 0.0 .or. kb < 1 .or. kt < 1 .or. kt >= kb .or. kb > size(cf,3)) cycle
+        cc = min(conv_cf_max, max(0.0, conv_cf_a + conv_cf_b * log(prate)))
+        if (cc <= 0.0) cycle
+        if (p_full(i,j,kt) < conv_p_deep) then
+          do k = kt, kb
+            if (p_full(i,j,k) >= conv_p_shallow_top) then
+              cf_conv(i,j,k) = cc
+            else
+              cf_conv(i,j,k) = conv_deep_frac * cc
+            end if
+          end do
+          if (cc > conv_anvil_cc_min) cf_conv(i,j,kt) = max(cf_conv(i,j,kt), &
+               min(1.0, conv_anvil_fac * (cc - conv_anvil_c0)))
+        else
+          cf_conv(i,j,kt:kb) = cc
+        end if
+      end do
+    end do
+    cf = cf_conv + (1.0 - cf_conv) * cf
+  end subroutine add_conv_cloud
 
   subroutine calc_liq_frac(temp, frac_liq)
     real, intent(in),  dimension(:,:,:) :: temp
