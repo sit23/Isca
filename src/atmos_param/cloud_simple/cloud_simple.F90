@@ -60,6 +60,9 @@ module cloud_simple_mod
   real :: conv_cf_a = 0.246, conv_cf_b = 0.125, conv_cf_max = 0.8
   real :: conv_deep_frac = 0.25, conv_p_deep = 40000.0, conv_p_shallow_top = 70000.0
   real :: conv_anvil_cc_min = 0.4, conv_anvil_c0 = 0.3, conv_anvil_fac = 2.0
+  ! conv_env_rh: diagnose the RH-based (layer) cloud from the environment RH, RH_e = RH*(1 - Cc) (Slingo 1987, Eq. 5),
+  ! so that the convective and layer clouds are not double counted. Default .false. keeps 2284ecff behaviour.
+  logical :: conv_env_rh = .false.
 
   ! ----- outputs for baisc cloud diagnostics ----- !
   integer :: id_cf, id_reff_rad, id_frac_liq, id_qcl_rad, id_rh_in_cf, id_cf_conv
@@ -69,7 +72,7 @@ module cloud_simple_mod
             qcl_val, do_qcl_with_temp, qcl_method, qcl_kappa, qcl_smith_max, &
             do_add_stratocumulus, do_cloud_cover_diags, &
             do_conv_cloud, conv_cf_a, conv_cf_b, conv_cf_max, conv_deep_frac, conv_p_deep, &
-            conv_p_shallow_top, conv_anvil_cc_min, conv_anvil_c0, conv_anvil_fac
+            conv_p_shallow_top, conv_anvil_cc_min, conv_anvil_c0, conv_anvil_fac, conv_env_rh
 
   contains
 
@@ -149,7 +152,18 @@ module cloud_simple_mod
     
     call calc_reff(frac_liq, reff_rad)
 
-    call large_scale_cloud_diag(p_full, psg, rh_in_cf, q_hum, qs, qcl_rad, wg_full, temp, cf, Time)
+    cf_conv = 0.0
+    if (do_conv_cloud) then
+      if (.not. (present(klzbs) .and. present(conv_rain))) call error_mesg('cloud_simple', &
+          'do_conv_cloud needs klzbs and conv_rain', FATAL)
+      call calc_conv_cloud(p_full, klcls, klzbs, conv_rain, cf_conv)
+    end if
+
+    if (do_conv_cloud .and. conv_env_rh) then
+      call large_scale_cloud_diag(p_full, psg, rh_in_cf * (1.0 - cf_conv), q_hum, qs, qcl_rad, wg_full, temp, cf, Time)
+    else
+      call large_scale_cloud_diag(p_full, psg, rh_in_cf, q_hum, qs, qcl_rad, wg_full, temp, cf, Time)
+    end if
 
     if (do_add_stratocumulus) then
       call marine_strat_cloud_diag(temp, p_full, p_half, z_full, rh_in_cf, q_hum, &
@@ -157,9 +171,7 @@ module cloud_simple_mod
     end if
 
     if (do_conv_cloud) then
-      if (.not. (present(klzbs) .and. present(conv_rain))) call error_mesg('cloud_simple', &
-          'do_conv_cloud needs klzbs and conv_rain', FATAL)
-      call add_conv_cloud(p_full, klcls, klzbs, conv_rain, cf, cf_conv)
+      cf = cf_conv + (1.0 - cf_conv) * cf
       if (id_cf_conv > 0) used = send_data(id_cf_conv, cf_conv, Time)
     end if
 
@@ -172,22 +184,21 @@ module cloud_simple_mod
 
   end subroutine cloud_simple
 
-  subroutine add_conv_cloud(p_full, klcls, klzbs, conv_rain, cf, cf_conv)
+  subroutine calc_conv_cloud(p_full, klcls, klzbs, conv_rain, cf_conv)
     ! Slingo (1987) convective cloud, see the namelist comment above. k = 1 is the model top.
     real, intent(in), dimension(:,:,:)    :: p_full
     integer, intent(in), dimension(:,:)   :: klcls, klzbs
     real, intent(in), dimension(:,:)      :: conv_rain
-    real, intent(inout), dimension(:,:,:) :: cf
     real, intent(out), dimension(:,:,:)   :: cf_conv
     integer :: i, j, k, kb, kt
     real :: prate, cc
 
     cf_conv = 0.0
-    do j = 1, size(cf, 2)
-      do i = 1, size(cf, 1)
+    do j = 1, size(cf_conv, 2)
+      do i = 1, size(cf_conv, 1)
         prate = conv_rain(i,j) * 86400.0     ! kg/m2/s -> mm/day
         kb = klcls(i,j); kt = klzbs(i,j)
-        if (prate <= 0.0 .or. kb < 1 .or. kt < 1 .or. kt >= kb .or. kb > size(cf,3)) cycle
+        if (prate <= 0.0 .or. kb < 1 .or. kt < 1 .or. kt >= kb .or. kb > size(cf_conv,3)) cycle
         cc = min(conv_cf_max, max(0.0, conv_cf_a + conv_cf_b * log(prate)))
         if (cc <= 0.0) cycle
         if (p_full(i,j,kt) < conv_p_deep) then
@@ -205,8 +216,7 @@ module cloud_simple_mod
         end if
       end do
     end do
-    cf = cf_conv + (1.0 - cf_conv) * cf
-  end subroutine add_conv_cloud
+  end subroutine calc_conv_cloud
 
   subroutine calc_liq_frac(temp, frac_liq)
     real, intent(in),  dimension(:,:,:) :: temp
