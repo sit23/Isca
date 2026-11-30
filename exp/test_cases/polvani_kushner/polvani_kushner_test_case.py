@@ -34,6 +34,7 @@ SSW = os.environ.get('PK_SSW','1')=='1' # PK_SSW=1: wave-2 heating (SSW run); PK
 exp_name = 'mlstrat_dry_'+('ssw_'+inputfile1 if SSW else 'nossw')+'_L60' # experiment name
 AVGTEST = os.environ.get('PK_AVGTEST','0')=='1'  # mechanism test: also write 3 h time-mean fields
 if AVGTEST: exp_name += '_avgtest'
+exp_name += os.environ.get('PK_SUFFIX','')  # mlstrat: separate data dir for re-runs
 exp = Experiment(exp_name, codebase=cb)
 
 exp.inputfiles = [os.path.join(GFDL_BASE,inputpath1+inputfile1+'.nc')] #,\ # INCLUDE THIS FOR HEATING
