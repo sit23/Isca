@@ -32,6 +32,8 @@ inputfile1 = 'q6m2y45l800u200' # INCLUDE THIS FOR HEATING
 import os
 SSW = os.environ.get('PK_SSW','1')=='1' # PK_SSW=1: wave-2 heating (SSW run); PK_SSW=0: no-SSW run
 exp_name = 'mlstrat_dry_'+('ssw_'+inputfile1 if SSW else 'nossw')+'_L60' # experiment name
+AVGTEST = os.environ.get('PK_AVGTEST','0')=='1'  # mechanism test: also write 3 h time-mean fields
+if AVGTEST: exp_name += '_avgtest'
 exp = Experiment(exp_name, codebase=cb)
 
 exp.inputfiles = [os.path.join(GFDL_BASE,inputpath1+inputfile1+'.nc')] #,\ # INCLUDE THIS FOR HEATING
@@ -51,6 +53,11 @@ diag.add_field('dynamics', 'pk') # required diagnostic field for plevel_interp
 diag.add_field('dynamics', 'ucomp', time_avg=False)
 diag.add_field('dynamics', 'vcomp', time_avg=False)
 diag.add_field('dynamics', 'temp', time_avg=False)
+if AVGTEST:  # mechanism test: extra file of 3 h time-MEAN fields from the same integration
+    diag.add_file('atmos_avg', 3, 'hours', time_units='hours')
+    for _v in ('ps', 'ucomp', 'vcomp', 'temp'):
+        diag.add_field('dynamics', _v, time_avg=True, files=['atmos_avg'])
+    diag.add_field('dynamics', 'bk', files=['atmos_avg']); diag.add_field('dynamics', 'pk', files=['atmos_avg'])
 
 exp.diag_table = diag
 
