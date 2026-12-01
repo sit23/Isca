@@ -48,6 +48,13 @@ module cloud_simple_mod
   character(len=16) :: qcl_method = 'temp'
   real :: qcl_kappa = 0.4
   real :: qcl_smith_max = -1.0
+  ! Cold-cloud ice (30 Nov 2026): with do_ice_iwc_schiller, the in-cloud condensate is at least the in situ median
+  ! cirrus IWC of Schiller et al. (2008, JGR 113, D24208, Table 2, "Median (all flights)", valid 183-250 K):
+  ! IWC[ppmv] = 10**(iwc_c - iwc_a * iwc_b**T), converted to kg/kg by 0.622e-6 (H2O/air molar-mass ratio); T clipped
+  ! to [183, 250] K. The minus sign is inferred (the extracted footnote reads "10(abT+c)"): it is the only form that
+  ! gives IWC increasing with T and median < mean < maximum. Applied for T < iwc_t_max; the warm ramp is unchanged.
+  logical :: do_ice_iwc_schiller = .false.
+  real :: iwc_a = 68.4202, iwc_b = 0.983917, iwc_c = 2.81795, iwc_t_max = 250.0
 
   ! Convective cloud coupled to the convection scheme (Slingo 1987, QJRMS 113, 899-927, Eqs. 1-2 and Table 1).
   ! Default off. Cc = conv_cf_a + conv_cf_b * ln(P), P = convective precipitation (mm/day), 0 <= Cc <= conv_cf_max;
@@ -70,6 +77,7 @@ module cloud_simple_mod
   namelist /cloud_simple_nml/ &
             T_min, T_max, reff_liq, reff_ice, liq_frac_method, &
             qcl_val, do_qcl_with_temp, qcl_method, qcl_kappa, qcl_smith_max, &
+            do_ice_iwc_schiller, iwc_a, iwc_b, iwc_c, iwc_t_max, &
             do_add_stratocumulus, do_cloud_cover_diags, &
             do_conv_cloud, conv_cf_a, conv_cf_b, conv_cf_max, conv_deep_frac, conv_p_deep, &
             conv_p_shallow_top, conv_anvil_cc_min, conv_anvil_c0, conv_anvil_fac, conv_env_rh
@@ -267,6 +275,10 @@ module cloud_simple_mod
     if (do_qcl_with_temp) then
       in_cloud_qcl =  qcl_val * (temp-220.0) / (280.0-220.0)
       in_cloud_qcl = MAX(3.0e-4, MIN(qcl_val, in_cloud_qcl)) / 1.0e3 ! convert to kg/kg
+      if (do_ice_iwc_schiller) then
+        where (temp < iwc_t_max) in_cloud_qcl = MAX(in_cloud_qcl, 0.622e-6 * &
+             10.0**(iwc_c - iwc_a * iwc_b**MIN(MAX(temp, 183.0), 250.0)))
+      end if
     else
       ! in_cloud_qcl as a function of height
       in_cloud_qcl = 3.0e-4 + (1.0-3.0e-4) * (p_full-2.0e4) / 8.0e4
